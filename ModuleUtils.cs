@@ -57,6 +57,16 @@ namespace ALXR
             private set;
         } = false;
 
+        private static Vector2 gazeSensitivity =
+            new Vector2(EyeTrackingConfig.DefaultGazeSensitivity, EyeTrackingConfig.DefaultGazeSensitivity);
+
+        private static bool IsValidSensitivity(float value) => float.IsFinite(value) && value > 0f;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static Vector2 ScaleGaze(float x, float y) => new Vector2(
+            Math.Clamp(x * gazeSensitivity.x, -1f, 1f),
+            Math.Clamp(y * gazeSensitivity.y, -1f, 1f));
+
         public static ALXR.Quirks Quirks
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -138,6 +148,18 @@ namespace ALXR
 
             Debug.Assert(moduleConfig != null);
             var eyeTrackingConfig = moduleConfig.EyeTrackingConfig;
+            if (!IsValidSensitivity(eyeTrackingConfig.GazeSensitivityX) || !IsValidSensitivity(eyeTrackingConfig.GazeSensitivityY))
+            {
+                // Missing or invalid entries, write the defaults back so they show up in the config file.
+                if (!IsValidSensitivity(eyeTrackingConfig.GazeSensitivityX))
+                    eyeTrackingConfig.GazeSensitivityX = EyeTrackingConfig.DefaultGazeSensitivity;
+                if (!IsValidSensitivity(eyeTrackingConfig.GazeSensitivityY))
+                    eyeTrackingConfig.GazeSensitivityY = EyeTrackingConfig.DefaultGazeSensitivity;
+                moduleConfig.EyeTrackingConfig = eyeTrackingConfig;
+                SaveConfig(moduleConfig, logger, filename);
+            }
+            gazeSensitivity = new Vector2(eyeTrackingConfig.GazeSensitivityX, eyeTrackingConfig.GazeSensitivityY);
+            logger.LogInformation($"Gaze sensitivity, X: {gazeSensitivity.x}, Y: {gazeSensitivity.y}");
             UseEyeExpressionForGazePose = eyeTrackingConfig.UseEyeExpressionForGazePose;
             FBEyeOpennessMode = eyeTrackingConfig.FBEyeOpennessMode;
             logger.LogInformation($"Selected FB eye openness mode: {FBEyeOpennessMode}");
@@ -291,7 +313,7 @@ namespace ALXR
             float pitch = (float)Math.Asin(2*(xm*zm - wm*ym));
             float yaw = (float)Math.Atan2(2.0*(ym*zm + wm*xm), wm*wm - xm*xm - ym*ym + zm*zm);
 
-            return new Vector2(pitch, yaw);
+            return ScaleGaze(pitch, yaw);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -990,7 +1012,7 @@ namespace ALXR
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Vector2 MakeEye(float LookLeft, float LookRight, float LookUp, float LookDown) =>
-            new Vector2(LookRight - LookLeft, LookUp - LookDown) * 0.5f;
+            ScaleGaze((LookRight - LookLeft) * 0.5f, (LookUp - LookDown) * 0.5f);
         #endregion
 
         #region Android Avatar Eyes & Facial Update Functions

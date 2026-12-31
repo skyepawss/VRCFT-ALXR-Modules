@@ -82,6 +82,8 @@ The following settings are applicable to both the local and remote modules
 "EyeTrackingConfig": {
   "FBEyeOpennessMode": "LinearLidTightening",
   "UseEyeExpressionForGazePose": false,
+  "GazeSensitivityX": 1.5,
+  "GazeSensitivityY": 1.5,
   "EyeTrackingFilterParams": {
     "Enable": false,
     "Rot1EuroFilterParams": {
@@ -105,6 +107,8 @@ The following settings are applicable to both the local and remote modules
 * `"MultiExpression"` - Adjusts eye openness by considering multiple facial expressions, including looking down, lid tightening, and upper lid raising. This is the same as Adjerry's v4 module.
 
 `"UseEyeExpressionForGazePose"` - When enabled uses the eye expression weights of the [`XR_FB_face_tracking`](https://registry.khronos.org/OpenXR/specs/1.0/html/xrspec.html#XR_FB_face_tracking) extension for eye tracking instead of eye gaze pose(s) of [`XR_FB_eye_tracking_social`](https://registry.khronos.org/OpenXR/specs/1.0/html/xrspec.html#XR_FB_eye_tracking_social) or [`XR_EXT_eye_gaze_interaction`](https://registry.khronos.org/OpenXR/specs/1.0/html/xrspec.html#XR_EXT_eye_gaze_interaction). Disabled by default.
+
+`"GazeSensitivityX"` / `"GazeSensitivityY"` - How far the eyes move horizontally / vertically. `1.0` is unscaled, higher values move the eyes further. Restart VRCFT after changing them.
 
 `"EyeTrackingFilterParams"` - Some runtimes may output jittery eye-tracking data, when this option is enabled applies smoothing to eye-tracking data using the [1€ Filter](https://gery.casiez.net/1euro/) to both eye position(s) and rotation(s). Disabled by default.
 

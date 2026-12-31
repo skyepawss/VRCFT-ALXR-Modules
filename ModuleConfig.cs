@@ -156,6 +156,16 @@ namespace ALXR
         [JsonInclude]
         public bool UseEyeExpressionForGazePose;
 
+        // How far the eyes move horizontally/vertically, 1.0 is unscaled.
+        // Zero means the entry is missing from an older config file, the default is used then.
+        [JsonInclude]
+        public float GazeSensitivityX;
+
+        [JsonInclude]
+        public float GazeSensitivityY;
+
+        public const float DefaultGazeSensitivity = 1.5f;
+
         [JsonInclude]
         public EyeTrackingFilterParams EyeTrackingFilterParams;
 
@@ -165,6 +175,8 @@ namespace ALXR
             {
                 FBEyeOpennessMode = FBEyeOpennessMode.LinearLidTightening,
                 UseEyeExpressionForGazePose = false,
+                GazeSensitivityX = DefaultGazeSensitivity,
+                GazeSensitivityY = DefaultGazeSensitivity,
                 EyeTrackingFilterParams = EyeTrackingFilterParams.Default
             };
         }
