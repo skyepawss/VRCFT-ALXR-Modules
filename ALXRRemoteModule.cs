@@ -52,6 +52,7 @@ namespace ALXRRemoteModule
         private NetworkStream stream = null;
         private const int ConnectionTimeoutMs = 2000;
         private Stopwatch stopwatch = new Stopwatch();
+        private readonly TrackingSourceLogger sourceLogger = new TrackingSourceLogger();
 
         public override void Update()
         {
@@ -60,6 +61,7 @@ namespace ALXRRemoteModule
                 ConnectToServer();
 
                 var newPacket = ReadALXRFacialEyePacket(stream);
+                sourceLogger.Update(ref newPacket, Logger);
                 ApplyFilters(ref newPacket);
                 UpdateData(ref newPacket, eyeActive, lipActive);
             }
@@ -112,6 +114,7 @@ namespace ALXRRemoteModule
             stream.ReadTimeout = ConnectionTimeoutMs;
 
             Array.ForEach(poseFilters, x => x.Reset());
+            sourceLogger.Reset();
 
             Logger.Log(LogLevel.Information, $"Successfully connected to ALXR client: {remoteConfig.ClientIpAddress}:{remoteConfig.PortNo}");
 

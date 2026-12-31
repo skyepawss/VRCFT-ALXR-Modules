@@ -1,4 +1,4 @@
-name: Build ALXR Local Module
+name: Build ALXR Modules
 
 on:
   push:
@@ -12,6 +12,10 @@ jobs:
   build:
     # Windows + MSBuild.exe are required: the project uses a COM reference, which `dotnet build` can't resolve.
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [ALXRLocalModule, ALXRRemoteModule]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,19 +28,19 @@ jobs:
       - uses: microsoft/setup-msbuild@v2
 
       - name: Build
-        run: msbuild ALXRLocalModule.csproj -restore -p:Configuration=Release -p:Platform=x64 -v:minimal
+        run: msbuild ${{ matrix.module }}.csproj -restore -p:Configuration=Release -p:Platform=x64 -v:minimal
 
       - name: Collect DLL
         shell: pwsh
         run: |
-          $dll = Get-ChildItem bin -Recurse -Filter ALXRLocalModule.dll | Where-Object FullName -notmatch '\\ref\\' | Select-Object -First 1
-          if (-not $dll) { throw "ALXRLocalModule.dll was not built" }
+          $dll = Get-ChildItem bin -Recurse -Filter ${{ matrix.module }}.dll | Where-Object FullName -notmatch '\\ref\\' | Select-Object -First 1
+          if (-not $dll) { throw "${{ matrix.module }}.dll was not built" }
           New-Item -ItemType Directory -Force artifact | Out-Null
           Copy-Item $dll.FullName artifact
-          Get-FileHash artifact\ALXRLocalModule.dll
+          Get-FileHash artifact\${{ matrix.module }}.dll
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ALXRLocalModule
-          path: artifact/ALXRLocalModule.dll
+          name: ${{ matrix.module }}
+          path: artifact/${{ matrix.module }}.dll
           if-no-files-found: error
