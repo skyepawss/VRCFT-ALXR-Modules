@@ -203,13 +203,23 @@ namespace ALXR
             switch (packet.eyeTrackerType)
             {
                 case ALXREyeTrackingType.FBEyeTrackingSocial:
-                    UpdateEyeDataFB(ref UnifiedTracking.Data.Eye, ref packet);
+                    if (packet.expressionType == ALXRFacialExpressionType.FB_V2)
+                        UpdateEyeDataFBV2(ref UnifiedTracking.Data.Eye, ref packet);
+                    else
+                        UpdateEyeDataFB(ref UnifiedTracking.Data.Eye, ref packet);
                     break;
                 case ALXREyeTrackingType.ExtEyeGazeInteraction:
                     UpdateEyeDataEyeGazeEXT(ref UnifiedTracking.Data.Eye, ref packet);
                     break;
                 case ALXREyeTrackingType.AndroidEyeTracking:
                     UpdateEyeDataANDROID(ref UnifiedTracking.Data.Eye, ref packet);
+                    break;
+                // The runtime exposes no eye tracker, but FB face tracking also carries eye look weights.
+                case ALXREyeTrackingType.None when packet.expressionType == ALXRFacialExpressionType.FB_V2:
+                    UpdateEyeDataFBV2(ref UnifiedTracking.Data.Eye, ref packet);
+                    break;
+                case ALXREyeTrackingType.None when packet.expressionType == ALXRFacialExpressionType.FB:
+                    UpdateEyeDataFB(ref UnifiedTracking.Data.Eye, ref packet);
                     break;
                 default:
                     UpdateEyeDataNone(ref UnifiedTracking.Data.Eye, ref packet);
@@ -287,8 +297,50 @@ namespace ALXR
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void UpdateEyeGaze(ref UnifiedEyeData eye, ref ALXRFacialEyePacket packet)
         {
-            eye.Right.Gaze = NormalizedGaze(ref packet.eyeGazePose1.orientation);
-            eye.Left.Gaze = NormalizedGaze(ref packet.eyeGazePose0.orientation);
+            // A zeroed orientation would normalize to NaN, keep the previous gaze instead.
+            if (IsUsable(ref packet.eyeGazePose1.orientation))
+                eye.Right.Gaze = NormalizedGaze(ref packet.eyeGazePose1.orientation);
+            if (IsUsable(ref packet.eyeGazePose0.orientation))
+                eye.Left.Gaze = NormalizedGaze(ref packet.eyeGazePose0.orientation);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool IsUsable(ref ALXRQuaternionf q)
+        {
+            float lengthSq = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
+            return float.IsFinite(lengthSq) && lengthSq > 1e-6f;
+        }
+
+        // How long gaze poses may be invalid (e.g. during a blink) before falling back to eye expressions.
+        private const long GazePoseTimeoutMs = 500;
+        private static long? lastValidGazePoseTime = null;
+
+        /// <summary>
+        /// Updates gaze from the FB eye gaze poses, honouring their validity flags.
+        /// </summary>
+        /// <returns>False if there has been no valid gaze pose recently, the caller should use eye expressions instead.</returns>
+        private static bool TryUpdateEyeGazeFB(ref UnifiedEyeData eye, ref ALXRFacialEyePacket packet)
+        {
+            bool leftValid, rightValid;
+            unsafe
+            {
+                leftValid = packet.isEyeGazePoseValid[0] != 0;
+                rightValid = packet.isEyeGazePoseValid[1] != 0;
+            }
+            leftValid &= IsUsable(ref packet.eyeGazePose0.orientation);
+            rightValid &= IsUsable(ref packet.eyeGazePose1.orientation);
+
+            long now = Environment.TickCount64;
+            if (!leftValid && !rightValid)
+                return lastValidGazePoseTime is long last && now - last < GazePoseTimeoutMs;
+
+            lastValidGazePoseTime = now;
+            // If only one eye is tracked, both eyes follow it.
+            var left = NormalizedGaze(ref leftValid ? ref packet.eyeGazePose0.orientation : ref packet.eyeGazePose1.orientation);
+            var right = NormalizedGaze(ref rightValid ? ref packet.eyeGazePose1.orientation : ref packet.eyeGazePose0.orientation);
+            eye.Left.Gaze = left;
+            eye.Right.Gaze = right;
+            return true;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -455,7 +507,9 @@ namespace ALXR
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void UpdateEyeDataFBV2(ref UnifiedEyeData eye, ref ALXRFacialEyePacket packet)
         {
-            if (UseEyeExpressionForGazePose && packet.expressionType == ALXRFacialExpressionType.FB_V2)
+            // Use eye gaze poses by default, eye expressions if configured or if there are no valid poses.
+            bool useExpressions = UseEyeExpressionForGazePose || !TryUpdateEyeGazeFB(ref eye, ref packet);
+            if (useExpressions && packet.expressionType == ALXRFacialExpressionType.FB_V2)
             {
                 var expressions = packet.ExpressionWeightSpan;
                 eye.Left.Gaze = MakeEye(
@@ -470,10 +524,6 @@ namespace ALXR
                     expressions[(int)FBExpression2.Eyes_Look_up_R],
                     expressions[(int)FBExpression2.Eyes_Look_Down_R]
                 );
-            }
-            else // Default use eye gaze pose.
-            {
-                UpdateEyeGaze(ref eye, ref packet);
             }
 
             // Eye dilation code, automated process maybe?
@@ -708,7 +758,9 @@ namespace ALXR
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void UpdateEyeDataFB(ref UnifiedEyeData eye, ref ALXRFacialEyePacket packet)
         {
-            if (UseEyeExpressionForGazePose && packet.expressionType == ALXRFacialExpressionType.FB)
+            // Use eye gaze poses by default, eye expressions if configured or if there are no valid poses.
+            bool useExpressions = UseEyeExpressionForGazePose || !TryUpdateEyeGazeFB(ref eye, ref packet);
+            if (useExpressions && packet.expressionType == ALXRFacialExpressionType.FB)
             {
                 var expressions = packet.ExpressionWeightSpan;
                 eye.Left.Gaze = MakeEye(
@@ -723,10 +775,6 @@ namespace ALXR
                     expressions[(int)FBExpression.Eyes_Look_Up_R],
                     expressions[(int)FBExpression.Eyes_Look_Down_R]
                 );
-            }
-            else // Default use eye gaze pose.
-            {
-                UpdateEyeGaze(ref eye, ref packet);
             }
 
             // Eye dilation code, automated process maybe?

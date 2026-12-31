@@ -174,6 +174,7 @@ namespace ALXRLocalModule
                 return;
             }
 
+            LogTrackingSources(ref frameResult.facialEyeTracking);
             ApplyFilters(ref frameResult.facialEyeTracking);
             UpdateData(ref frameResult.facialEyeTracking, IsEyeTrackingEnabled, IsFaceTrackingEnabled);
 
@@ -181,6 +182,31 @@ namespace ALXRLocalModule
             {
                 // Throttle loop since xrWaitFrame won't be called.
                 Thread.Sleep(250);
+            }
+        }
+
+        private (ALXREyeTrackingType, ALXRFacialExpressionType)? lastSources = null;
+        private bool gazePoseSeen = false;
+
+        // Logs what the runtime actually provides, which can be less than what the config asked for.
+        private void LogTrackingSources(ref ALXRFacialEyePacket packet)
+        {
+            var sources = (packet.eyeTrackerType, packet.expressionType);
+            if (lastSources != sources)
+            {
+                lastSources = sources;
+                Logger.LogInformation($"Active tracking sources, eye: {packet.eyeTrackerType}, face: {packet.expressionType}");
+            }
+
+            bool poseValid;
+            unsafe
+            {
+                poseValid = packet.isEyeGazePoseValid[0] != 0 || packet.isEyeGazePoseValid[1] != 0;
+            }
+            if (poseValid && !gazePoseSeen)
+            {
+                gazePoseSeen = true;
+                Logger.LogInformation("Receiving valid eye gaze poses.");
             }
         }
 
